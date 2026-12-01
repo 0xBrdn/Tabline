@@ -5,10 +5,18 @@ import {
   selectTopicCounts,
   selectSelectedItem,
 } from './store/selectors.js';
+import { createEnrichmentCoordinator } from './ai/enrichmentQueue.js';
+import { createIngestService } from './ingest/ingestService.js';
+import { createToastController } from './ui/toast.js';
 
 const store = createStore();
+const enrichment = createEnrichmentCoordinator(store);
+const ingest = createIngestService(store, enrichment);
 
 const dom = {
+  quickAddForm: document.getElementById('quick-add-form'),
+  quickAddInput: document.getElementById('quick-add-input'),
+  toastBanner: document.getElementById('toast-banner'),
   countInbox: document.getElementById('count-inbox'),
   countSaved: document.getElementById('count-saved'),
   countArchived: document.getElementById('count-archived'),
@@ -21,6 +29,8 @@ const dom = {
   aiToggle: document.getElementById('ai-toggle'),
   aiStatusDot: document.getElementById('ai-status-dot'),
 };
+
+const toast = createToastController(dom.toastBanner);
 
 function renderStatusTabs(state) {
   const counts = selectStatusCounts(state);
@@ -83,7 +93,8 @@ function renderItems(state) {
 
     const meta = document.createElement('div');
     meta.className = 'item-meta';
-    meta.textContent = `${item.domain} · ${item.readingTimeMin} min · #${item.topic}`;
+    const aiBadge = item.aiSummary ? ' · ai' : '';
+    meta.textContent = `${item.domain} · ${item.readingTimeMin} min · #${item.topic}${aiBadge}`;
 
     const title = document.createElement('h2');
     title.className = 'item-title';
@@ -147,6 +158,51 @@ function render(state) {
   renderAiStatus(state);
 }
 
+dom.quickAddForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const rawUrl = dom.quickAddInput.value.trim();
+  if (!rawUrl) return;
+
+  const submitBtn = dom.quickAddForm.querySelector('button[type="submit"]');
+  dom.quickAddInput.disabled = true;
+  if (submitBtn) submitBtn.disabled = true;
+  toast.show('Fetching and extracting content…', { durationMs: 0 });
+
+  try {
+    const result = await ingest.ingestUrl(rawUrl);
+    dom.quickAddInput.value = '';
+
+    if (result.kind === 'feed') {
+      toast.show(`Subscribed to ${result.feed.title} (${result.addedCount} new items).`);
+    } else if (result.created) {
+      toast.show(`Added "${result.item.title}" to Inbox.`);
+    } else {
+      toast.show(`Updated existing entry "${result.item.title}".`);
+    }
+  } catch (err) {
+    toast.show(err.message || 'Could not add URL.', { isError: true, durationMs: 5000 });
+  } finally {
+    dom.quickAddInput.disabled = false;
+    if (submitBtn) submitBtn.disabled = false;
+    dom.quickAddInput.focus();
+  }
+});
+
+dom.aiToggle.addEventListener('change', async (event) => {
+  const enabled = event.target.checked;
+  const ready = await enrichment.toggleAi(enabled);
+  if (!enabled) {
+    toast.show('Local AI Assist turned off.');
+  } else if (ready) {
+    toast.show(`Connected to local Ollama (${store.getState().settings.ollamaModel}).`);
+  } else {
+    toast.show(
+      `Ollama (${store.getState().settings.ollamaModel}) not reachable — using rule-based triage.`,
+      { isError: true, durationMs: 4500 }
+    );
+  }
+});
+
 dom.statusTabs.addEventListener('click', (event) => {
   const btn = event.target.closest('.tab-btn');
   if (!btn) return;
@@ -178,3 +234,9 @@ dom.itemList.addEventListener('click', (event) => {
 
 store.subscribe(render);
 render(store.getState());
+
+if (store.getState().settings.aiEnabled) {
+  enrichment.verifyConnection().then((ready) => {
+    if (ready) enrichment.scheduleIfReady();
+  });
+}
