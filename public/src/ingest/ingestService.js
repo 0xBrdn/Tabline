@@ -1,8 +1,11 @@
 import { fetchResource, detectResourceKind } from '../net/client.js';
 import { extractArticleFromHtml } from '../extract/html.js';
 import { parseFeedXml } from '../extract/feed.js';
+import { discoverFeedLinks } from '../extract/discover.js';
 import { classifyItem } from '../triage/classifier.js';
 import { normalizeUrl } from '../util/url.js';
+
+const FEED_REFRESH_COOLDOWN_MS = 60 * 1000;
 
 export function createIngestService(store, enrichment) {
   async function ingestFeedResource(feedUrl, xmlBody, existingFeed = null) {
@@ -55,6 +58,7 @@ export function createIngestService(store, enrichment) {
     }
 
     const extracted = extractArticleFromHtml(resource.body, finalNormalized);
+    const discoveredFeeds = discoverFeedLinks(resource.body, finalNormalized);
     const canonicalUrl = normalizeUrl(extracted.canonicalUrl) || finalNormalized;
     const topic = classifyItem(
       { ...extracted, canonicalUrl },
@@ -80,13 +84,22 @@ export function createIngestService(store, enrichment) {
       kind: 'article',
       item: result.item,
       created: result.created,
+      discoveredFeeds,
     };
   }
 
-  async function refreshFeed(feedId) {
+  async function refreshFeed(feedId, { force = false } = {}) {
     const feed = store.getState().feeds.find((f) => f.id === feedId);
     if (!feed) {
       throw new Error('Feed not found.');
+    }
+
+    if (!force && feed.lastFetchedAt) {
+      const elapsed = Date.now() - Date.parse(feed.lastFetchedAt);
+      if (elapsed >= 0 && elapsed < FEED_REFRESH_COOLDOWN_MS) {
+        const waitSec = Math.ceil((FEED_REFRESH_COOLDOWN_MS - elapsed) / 1000);
+        throw new Error(`Feed refreshed recently — wait ${waitSec}s before polling again.`);
+      }
     }
 
     try {
@@ -102,21 +115,30 @@ export function createIngestService(store, enrichment) {
     }
   }
 
-  async function refreshAllFeeds() {
+  async function refreshAllFeeds({ force = false } = {}) {
     const feeds = [...store.getState().feeds];
     let totalAdded = 0;
     let failedCount = 0;
+    let skippedCount = 0;
 
     for (const feed of feeds) {
+      if (!force && feed.lastFetchedAt) {
+        const elapsed = Date.now() - Date.parse(feed.lastFetchedAt);
+        if (elapsed >= 0 && elapsed < FEED_REFRESH_COOLDOWN_MS) {
+          skippedCount += 1;
+          continue;
+        }
+      }
+
       try {
-        const res = await refreshFeed(feed.id);
+        const res = await refreshFeed(feed.id, { force: true });
         totalAdded += res.addedCount;
       } catch {
         failedCount += 1;
       }
     }
 
-    return { totalAdded, failedCount, totalFeeds: feeds.length };
+    return { totalAdded, failedCount, skippedCount, totalFeeds: feeds.length };
   }
 
   return {

@@ -184,10 +184,12 @@ function render(state) {
         async onRefreshAll() {
           toast.show('Refreshing all feeds…', { durationMs: 0 });
           const res = await ingest.refreshAllFeeds();
-          toast.show(
-            `Refreshed ${res.totalFeeds} feeds (${res.totalAdded} new, ${res.failedCount} failed).`,
-            { isError: res.failedCount > 0 }
-          );
+          const parts = [`${res.totalAdded} new`];
+          if (res.skippedCount > 0) parts.push(`${res.skippedCount} cooled down`);
+          if (res.failedCount > 0) parts.push(`${res.failedCount} failed`);
+          toast.show(`Refreshed feeds (${parts.join(', ')}).`, {
+            isError: res.failedCount > 0,
+          });
         },
         onUpdateFeedTopic(feedId, defaultTopic) {
           const feed = store.getState().feeds.find((f) => f.id === feedId);
@@ -230,10 +232,12 @@ dom.quickAddForm.addEventListener('submit', async (event) => {
 
     if (result.kind === 'feed') {
       toast.show(`Subscribed to ${result.feed.title} (${result.addedCount} new items).`);
-    } else if (result.created) {
-      toast.show(`Added "${result.item.title}" to Inbox.`);
     } else {
-      toast.show(`Updated existing entry "${result.item.title}".`);
+      const existingFeedUrls = new Set(store.getState().feeds.map((f) => f.url));
+      const newFeedHint = result.discoveredFeeds?.find((f) => !existingFeedUrls.has(f.url));
+      const actionLabel = result.created ? `Added "${result.item.title}"` : `Updated "${result.item.title}"`;
+      const suffix = newFeedHint ? ` · Feed detected: ${newFeedHint.url}` : '';
+      toast.show(`${actionLabel}${suffix}`, { durationMs: newFeedHint ? 5500 : 3600 });
     }
   } catch (err) {
     toast.show(err.message || 'Could not add URL.', { isError: true, durationMs: 5000 });
