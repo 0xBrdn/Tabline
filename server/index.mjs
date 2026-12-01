@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchRemoteUrl } from './fetchProxy.mjs';
+import { checkOllamaHealth, forwardOllamaGenerate } from './ollamaProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -27,6 +28,22 @@ function sendJson(res, statusCode, payload) {
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+async function readJsonBody(req, maxBytes = 256 * 1024) {
+  const chunks = [];
+  let total = 0;
+
+  for await (const chunk of req) {
+    total += chunk.byteLength;
+    if (total > maxBytes) {
+      throw new Error('Request payload too large');
+    }
+    chunks.push(chunk);
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf-8');
+  return raw ? JSON.parse(raw) : {};
 }
 
 async function serveStatic(reqPath, res) {
@@ -81,6 +98,24 @@ const server = http.createServer(async (req, res) => {
     }
     const result = await fetchRemoteUrl(targetUrl);
     sendJson(res, result.status, result.payload);
+    return;
+  }
+
+  if (url.pathname === '/api/ai/health' && req.method === 'GET') {
+    const model = url.searchParams.get('model') || 'llama3.2';
+    const result = await checkOllamaHealth(model);
+    sendJson(res, result.status, result.payload);
+    return;
+  }
+
+  if (url.pathname === '/api/ai/generate' && req.method === 'POST') {
+    try {
+      const payload = await readJsonBody(req);
+      const result = await forwardOllamaGenerate(payload);
+      sendJson(res, result.status, result.payload);
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err.message || 'Invalid JSON body' });
+    }
     return;
   }
 
