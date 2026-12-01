@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchRemoteUrl } from './fetchProxy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
@@ -69,6 +70,17 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/api/health') {
     sendJson(res, 200, { ok: true, service: 'tabline' });
+    return;
+  }
+
+  if (url.pathname === '/api/fetch' && req.method === 'GET') {
+    const targetUrl = url.searchParams.get('url');
+    if (!targetUrl) {
+      sendJson(res, 400, { error: 'Missing url query parameter' });
+      return;
+    }
+    const result = await fetchRemoteUrl(targetUrl);
+    sendJson(res, result.status, result.payload);
     return;
   }
 
