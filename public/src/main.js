@@ -8,6 +8,7 @@ import {
 import { createEnrichmentCoordinator } from './ai/enrichmentQueue.js';
 import { createIngestService } from './ingest/ingestService.js';
 import { createToastController } from './ui/toast.js';
+import { renderReaderPane } from './ui/readerView.js';
 
 const store = createStore();
 const enrichment = createEnrichmentCoordinator(store);
@@ -114,30 +115,6 @@ function renderItems(state) {
   }
 }
 
-function renderReader(state) {
-  const selected = selectSelectedItem(state);
-  if (!state.ui.readerOpen || !selected) {
-    dom.readerPane.hidden = true;
-    return;
-  }
-
-  dom.readerPane.hidden = false;
-  dom.readerContent.innerHTML = '';
-
-  const title = document.createElement('h2');
-  title.textContent = selected.title;
-
-  const meta = document.createElement('p');
-  meta.className = 'item-meta';
-  meta.textContent = `${selected.domain} · ${selected.readingTimeMin} min read · #${selected.topic}`;
-
-  const body = document.createElement('div');
-  body.className = 'reader-body';
-  body.textContent = selected.content || selected.excerpt || 'No extracted text available.';
-
-  dom.readerContent.append(title, meta, body);
-}
-
 function renderAiStatus(state) {
   dom.aiToggle.checked = state.settings.aiEnabled;
   dom.aiStatusDot.className = 'status-dot';
@@ -154,7 +131,25 @@ function render(state) {
   renderStatusTabs(state);
   renderTopicPills(state);
   renderItems(state);
-  renderReader(state);
+  renderReaderPane({
+    paneEl: dom.readerPane,
+    contentEl: dom.readerContent,
+    state,
+    selectedItem: selectSelectedItem(state),
+    actions: {
+      onSetStatus(itemId, status) {
+        store.setItemStatus(itemId, status);
+        toast.show(`Moved to ${status}.`);
+      },
+      onChangeTopic(itemId, topic) {
+        store.patchItem(itemId, { topic });
+        toast.show(`Topic set to #${topic}.`);
+      },
+      onClose() {
+        store.setUi({ readerOpen: false });
+      },
+    },
+  });
   renderAiStatus(state);
 }
 
