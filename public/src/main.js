@@ -9,6 +9,7 @@ import { createEnrichmentCoordinator } from './ai/enrichmentQueue.js';
 import { createIngestService } from './ingest/ingestService.js';
 import { createToastController } from './ui/toast.js';
 import { renderReaderPane } from './ui/readerView.js';
+import { attachKeyboardNavigation } from './ui/keyboard.js';
 
 const store = createStore();
 const enrichment = createEnrichmentCoordinator(store);
@@ -225,6 +226,12 @@ dom.itemList.addEventListener('click', (event) => {
     selectedItemId: card.dataset.id,
     readerOpen: true,
   });
+});
+
+attachKeyboardNavigation({
+  store,
+  quickAddInput: dom.quickAddInput,
+  toast,
 });
 
 store.subscribe(render);
