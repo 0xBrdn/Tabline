@@ -10,6 +10,7 @@ import { createIngestService } from './ingest/ingestService.js';
 import { createToastController } from './ui/toast.js';
 import { renderReaderPane } from './ui/readerView.js';
 import { attachKeyboardNavigation } from './ui/keyboard.js';
+import { renderDigestModal } from './ui/digestModal.js';
 
 const store = createStore();
 const enrichment = createEnrichmentCoordinator(store);
@@ -30,6 +31,8 @@ const dom = {
   readerContent: document.getElementById('reader-content'),
   aiToggle: document.getElementById('ai-toggle'),
   aiStatusDot: document.getElementById('ai-status-dot'),
+  btnDigest: document.getElementById('btn-digest'),
+  modalBackdrop: document.getElementById('modal-backdrop'),
 };
 
 const toast = createToastController(dom.toastBanner);
@@ -152,6 +155,19 @@ function render(state) {
     },
   });
   renderAiStatus(state);
+
+  if (state.ui.digestOpen) {
+    renderDigestModal({
+      modalEl: dom.modalBackdrop,
+      state,
+      onClose: () => store.setUi({ digestOpen: false }),
+      onCopySuccess: () => toast.show('Markdown digest copied to clipboard.'),
+      onCopyError: () => toast.show('Clipboard permission denied.', { isError: true }),
+    });
+  } else if (!state.ui.feedsModalOpen) {
+    dom.modalBackdrop.hidden = true;
+    dom.modalBackdrop.innerHTML = '';
+  }
 }
 
 dom.quickAddForm.addEventListener('submit', async (event) => {
@@ -196,6 +212,16 @@ dom.aiToggle.addEventListener('change', async (event) => {
       `Ollama (${store.getState().settings.ollamaModel}) not reachable — using rule-based triage.`,
       { isError: true, durationMs: 4500 }
     );
+  }
+});
+
+dom.btnDigest.addEventListener('click', () => {
+  store.setUi({ digestOpen: true, feedsModalOpen: false });
+});
+
+dom.modalBackdrop.addEventListener('click', (event) => {
+  if (event.target === dom.modalBackdrop) {
+    store.setUi({ digestOpen: false, feedsModalOpen: false });
   }
 });
 
