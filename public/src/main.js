@@ -11,6 +11,7 @@ import { createToastController } from './ui/toast.js';
 import { renderReaderPane } from './ui/readerView.js';
 import { attachKeyboardNavigation } from './ui/keyboard.js';
 import { renderDigestModal } from './ui/digestModal.js';
+import { renderFeedsModal } from './ui/feedsModal.js';
 
 const store = createStore();
 const enrichment = createEnrichmentCoordinator(store);
@@ -32,6 +33,7 @@ const dom = {
   aiToggle: document.getElementById('ai-toggle'),
   aiStatusDot: document.getElementById('ai-status-dot'),
   btnDigest: document.getElementById('btn-digest'),
+  btnFeeds: document.getElementById('btn-feeds'),
   modalBackdrop: document.getElementById('modal-backdrop'),
 };
 
@@ -164,7 +166,49 @@ function render(state) {
       onCopySuccess: () => toast.show('Markdown digest copied to clipboard.'),
       onCopyError: () => toast.show('Clipboard permission denied.', { isError: true }),
     });
-  } else if (!state.ui.feedsModalOpen) {
+  } else if (state.ui.feedsModalOpen) {
+    renderFeedsModal({
+      modalEl: dom.modalBackdrop,
+      state,
+      actions: {
+        onClose: () => store.setUi({ feedsModalOpen: false }),
+        async onRefreshOne(feedId) {
+          toast.show('Refreshing feed…', { durationMs: 0 });
+          try {
+            const res = await ingest.refreshFeed(feedId);
+            toast.show(`Refreshed ${res.feed.title} (${res.addedCount} new).`);
+          } catch (err) {
+            toast.show(err.message || 'Feed refresh failed.', { isError: true });
+          }
+        },
+        async onRefreshAll() {
+          toast.show('Refreshing all feeds…', { durationMs: 0 });
+          const res = await ingest.refreshAllFeeds();
+          toast.show(
+            `Refreshed ${res.totalFeeds} feeds (${res.totalAdded} new, ${res.failedCount} failed).`,
+            { isError: res.failedCount > 0 }
+          );
+        },
+        onUpdateFeedTopic(feedId, defaultTopic) {
+          const feed = store.getState().feeds.find((f) => f.id === feedId);
+          if (!feed) return;
+          store.upsertFeed({ ...feed, defaultTopic });
+          toast.show('Updated feed default topic.');
+        },
+        onRemoveFeed(feedId) {
+          store.removeFeed(feedId);
+          toast.show('Feed removed.');
+        },
+        onImportBackup(restored) {
+          store.replacePersistedData(restored);
+          toast.show(`Restored ${restored.items.length} items and ${restored.feeds.length} feeds.`);
+        },
+        onNotify(msg, isError = false) {
+          toast.show(msg, { isError });
+        },
+      },
+    });
+  } else {
     dom.modalBackdrop.hidden = true;
     dom.modalBackdrop.innerHTML = '';
   }
@@ -217,6 +261,10 @@ dom.aiToggle.addEventListener('change', async (event) => {
 
 dom.btnDigest.addEventListener('click', () => {
   store.setUi({ digestOpen: true, feedsModalOpen: false });
+});
+
+dom.btnFeeds.addEventListener('click', () => {
+  store.setUi({ feedsModalOpen: true, digestOpen: false });
 });
 
 dom.modalBackdrop.addEventListener('click', (event) => {

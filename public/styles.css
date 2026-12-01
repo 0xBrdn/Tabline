@@ -189,6 +189,11 @@ body {
   background: var(--bg-hover);
 }
 
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Filter bar */
 .filterbar {
   display: flex;
@@ -423,7 +428,7 @@ body {
   color: var(--text-secondary);
 }
 
-/* Modals & Daily Digest */
+/* Modals, Daily Digest & Feeds Manager */
 .modal-backdrop[hidden] {
   display: none;
 }
@@ -487,7 +492,8 @@ body {
   color: var(--accent);
 }
 
-.digest-list {
+.digest-list,
+.feed-manage-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -509,6 +515,48 @@ body {
 
 .digest-item .item-meta {
   display: inline;
+}
+
+.feed-manage-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+}
+
+.feed-manage-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.feed-manage-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.feed-manage-info .item-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 0;
+}
+
+.feed-manage-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.backup-section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 /* Shortcut footer */
@@ -550,5 +598,9 @@ kbd {
     width: 100%;
     max-width: 100%;
     z-index: 20;
+  }
+  .feed-manage-item {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
