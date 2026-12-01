@@ -12,6 +12,7 @@ import { renderReaderPane } from './ui/readerView.js';
 import { attachKeyboardNavigation } from './ui/keyboard.js';
 import { renderDigestModal } from './ui/digestModal.js';
 import { renderFeedsModal } from './ui/feedsModal.js';
+import { hydrateIcons } from './ui/icons.js';
 
 const store = createStore();
 const enrichment = createEnrichmentCoordinator(store);
@@ -32,12 +33,15 @@ const dom = {
   readerContent: document.getElementById('reader-content'),
   aiToggle: document.getElementById('ai-toggle'),
   aiStatusDot: document.getElementById('ai-status-dot'),
+  aiStatusText: document.getElementById('ai-status-text'),
   btnDigest: document.getElementById('btn-digest'),
   btnFeeds: document.getElementById('btn-feeds'),
   modalBackdrop: document.getElementById('modal-backdrop'),
 };
 
 const toast = createToastController(dom.toastBanner);
+
+hydrateIcons();
 
 function renderStatusTabs(state) {
   const counts = selectStatusCounts(state);
@@ -70,9 +74,41 @@ function renderTopicPills(state) {
       btn.classList.add('is-active');
     }
     btn.dataset.topic = topic;
-    btn.textContent = `${topic} (${count})`;
+
+    const dot = document.createElement('span');
+    dot.className = 'topic-dot';
+    const name = document.createElement('span');
+    name.className = 'topic-name';
+    name.textContent = topic === 'all' ? 'All topics' : topic;
+    const total = document.createElement('span');
+    total.className = 'topic-count';
+    total.textContent = String(count);
+
+    btn.append(dot, name, total);
     dom.topicPills.appendChild(btn);
   }
+}
+
+const READING_TIME_CEILING_MIN = 15;
+
+function describeEmptyState(state) {
+  if (state.items.length === 0) {
+    return {
+      title: 'Start with one link',
+      hint: 'Paste an article or feed URL above. Tabline extracts the text and files it by topic.',
+    };
+  }
+  if (state.ui.activeStatus === 'inbox') {
+    return {
+      title: 'Inbox is clear',
+      hint: 'Everything has been saved or archived. Add a new link whenever you are ready.',
+    };
+  }
+  const verb = state.ui.activeStatus === 'saved' ? 'save' : 'archive';
+  return {
+    title: `Nothing ${state.ui.activeStatus} here`,
+    hint: `Items you ${verb} with the ${verb === 'save' ? 's' : 'e'} key show up in this list.`,
+  };
 }
 
 function renderItems(state) {
@@ -80,11 +116,16 @@ function renderItems(state) {
   dom.itemList.innerHTML = '';
 
   if (items.length === 0) {
+    const { title, hint } = describeEmptyState(state);
     dom.emptyState.hidden = false;
-    dom.emptyState.textContent =
-      state.ui.activeStatus === 'inbox'
-        ? 'Inbox is clear. Paste an article or RSS feed URL above to begin.'
-        : `No ${state.ui.activeStatus} items in this view.`;
+    dom.emptyState.innerHTML = '';
+    const heading = document.createElement('p');
+    heading.className = 'empty-title';
+    heading.textContent = title;
+    const body = document.createElement('p');
+    body.className = 'empty-hint';
+    body.textContent = hint;
+    dom.emptyState.append(heading, body);
     return;
   }
 
@@ -94,29 +135,65 @@ function renderItems(state) {
     const li = document.createElement('li');
     li.className = 'item-card';
     li.dataset.id = item.id;
+    li.dataset.topic = item.topic;
     if (item.id === state.ui.selectedItemId) {
       li.classList.add('is-selected');
     }
 
+    const dot = document.createElement('span');
+    dot.className = 'topic-dot item-dot';
+
+    const main = document.createElement('div');
+    main.className = 'item-main';
+
     const meta = document.createElement('div');
     meta.className = 'item-meta';
-    const aiBadge = item.aiSummary ? ' · ai' : '';
-    meta.textContent = `${item.domain} · ${item.readingTimeMin} min · #${item.topic}${aiBadge}`;
+    const domain = document.createElement('span');
+    domain.className = 'item-domain';
+    domain.textContent = item.domain;
+    const topic = document.createElement('span');
+    topic.className = 'item-topic';
+    topic.textContent = item.topic;
+    meta.append(domain, topic);
+    if (item.aiSummary) {
+      const ai = document.createElement('span');
+      ai.className = 'item-ai';
+      ai.title = 'Summarized locally';
+      ai.textContent = 'ai';
+      meta.appendChild(ai);
+    }
 
     const title = document.createElement('h2');
     title.className = 'item-title';
     title.textContent = item.title;
 
-    li.append(meta, title);
+    main.append(meta, title);
 
     const summaryText = item.aiSummary || item.excerpt;
     if (summaryText) {
       const excerpt = document.createElement('p');
       excerpt.className = 'item-excerpt';
       excerpt.textContent = summaryText;
-      li.appendChild(excerpt);
+      main.appendChild(excerpt);
     }
 
+    const time = document.createElement('div');
+    time.className = 'item-time';
+    time.title = `${item.readingTimeMin} minute read`;
+    const minutes = document.createElement('span');
+    minutes.className = 'item-minutes';
+    minutes.textContent = `${item.readingTimeMin} min`;
+    const track = document.createElement('span');
+    track.className = 'time-track';
+    track.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.className = 'time-fill';
+    const share = Math.min(1, item.readingTimeMin / READING_TIME_CEILING_MIN);
+    fill.style.setProperty('--fill', `${Math.round(share * 100)}%`);
+    track.appendChild(fill);
+    time.append(minutes, track);
+
+    li.append(dot, main, time);
     dom.itemList.appendChild(li);
   }
 }
@@ -126,10 +203,13 @@ function renderAiStatus(state) {
   dom.aiStatusDot.className = 'status-dot';
   if (!state.settings.aiEnabled) {
     dom.aiStatusDot.classList.add('status-off');
+    dom.aiStatusText.textContent = 'Off';
   } else if (state.ui.aiStatus === 'ready') {
     dom.aiStatusDot.classList.add('status-ready');
+    dom.aiStatusText.textContent = `Ollama connected, ${state.settings.ollamaModel}`;
   } else {
     dom.aiStatusDot.classList.add('status-error');
+    dom.aiStatusText.textContent = 'Ollama unreachable, using rules';
   }
 }
 
@@ -149,7 +229,7 @@ function render(state) {
       },
       onChangeTopic(itemId, topic) {
         store.patchItem(itemId, { topic });
-        toast.show(`Topic set to #${topic}.`);
+        toast.show(`Topic set to ${topic}.`);
       },
       onClose() {
         store.setUi({ readerOpen: false });

@@ -1,9 +1,39 @@
+import { icon } from './icons.js';
+
+function createActionButton({ iconName, label, hint, onClick }) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-quiet';
+  btn.append(icon(iconName), document.createTextNode(label));
+  if (hint) {
+    const kbd = document.createElement('kbd');
+    kbd.textContent = hint;
+    btn.appendChild(kbd);
+  }
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function renderBody(text) {
+  const body = document.createElement('div');
+  body.className = 'reader-body';
+  const paragraphs = text.split(/\n{2,}/).map((chunk) => chunk.trim()).filter(Boolean);
+  for (const chunk of paragraphs) {
+    const p = document.createElement('p');
+    p.textContent = chunk;
+    body.appendChild(p);
+  }
+  return body;
+}
+
 export function renderReaderPane({ paneEl, contentEl, state, selectedItem, actions }) {
   if (!state.ui.readerOpen || !selectedItem) {
     paneEl.hidden = true;
     return;
   }
 
+  const switchedItem = paneEl.dataset.itemId !== selectedItem.id;
+  paneEl.dataset.itemId = selectedItem.id;
   paneEl.hidden = false;
   contentEl.innerHTML = '';
 
@@ -13,39 +43,47 @@ export function renderReaderPane({ paneEl, contentEl, state, selectedItem, actio
   const statusActions = document.createElement('div');
   statusActions.className = 'reader-actions';
 
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.className = 'btn btn-ghost';
-  saveBtn.textContent = selectedItem.status === 'saved' ? 'Move to Inbox' : 'Save (s)';
-  saveBtn.addEventListener('click', () => {
-    actions.onSetStatus(selectedItem.id, selectedItem.status === 'saved' ? 'inbox' : 'saved');
-  });
+  const isSaved = selectedItem.status === 'saved';
+  const isArchived = selectedItem.status === 'archived';
 
-  const archiveBtn = document.createElement('button');
-  archiveBtn.type = 'button';
-  archiveBtn.className = 'btn btn-ghost';
-  archiveBtn.textContent = selectedItem.status === 'archived' ? 'Restore' : 'Archive (e)';
-  archiveBtn.addEventListener('click', () => {
-    actions.onSetStatus(selectedItem.id, selectedItem.status === 'archived' ? 'inbox' : 'archived');
-  });
+  statusActions.append(
+    createActionButton({
+      iconName: isSaved ? 'restore' : 'saved',
+      label: isSaved ? 'Back to inbox' : 'Save',
+      hint: isSaved ? null : 's',
+      onClick: () => actions.onSetStatus(selectedItem.id, isSaved ? 'inbox' : 'saved'),
+    }),
+    createActionButton({
+      iconName: isArchived ? 'restore' : 'archived',
+      label: isArchived ? 'Restore' : 'Archive',
+      hint: isArchived ? null : 'e',
+      onClick: () => actions.onSetStatus(selectedItem.id, isArchived ? 'inbox' : 'archived'),
+    })
+  );
 
   const openLink = document.createElement('a');
-  openLink.className = 'btn btn-ghost';
+  openLink.className = 'btn btn-quiet';
   openLink.href = selectedItem.originalUrl || selectedItem.canonicalUrl;
   openLink.target = '_blank';
   openLink.rel = 'noopener noreferrer';
-  openLink.textContent = 'Open Original (o)';
-
-  statusActions.append(saveBtn, archiveBtn, openLink);
+  openLink.append(icon('external'), document.createTextNode('Open original'));
+  const openHint = document.createElement('kbd');
+  openHint.textContent = 'o';
+  openLink.appendChild(openHint);
+  statusActions.appendChild(openLink);
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
-  closeBtn.className = 'btn btn-ghost';
+  closeBtn.className = 'btn btn-icon';
   closeBtn.setAttribute('aria-label', 'Close reader');
-  closeBtn.textContent = '✕';
+  closeBtn.appendChild(icon('close'));
   closeBtn.addEventListener('click', actions.onClose);
 
   toolbar.append(statusActions, closeBtn);
+
+  const article = document.createElement('article');
+  article.className = 'reader-article';
+  if (switchedItem) article.classList.add('is-entering');
 
   const title = document.createElement('h2');
   title.className = 'reader-title';
@@ -54,18 +92,21 @@ export function renderReaderPane({ paneEl, contentEl, state, selectedItem, actio
   const metaRow = document.createElement('div');
   metaRow.className = 'reader-meta-row';
 
-  const metaText = document.createElement('span');
-  metaText.className = 'item-meta';
-  const sourceLabel = selectedItem.sourceTitle ? ` · ${selectedItem.sourceTitle}` : '';
-  metaText.textContent = `${selectedItem.domain}${sourceLabel} · ${selectedItem.readingTimeMin} min read`;
+  const metaText = document.createElement('p');
+  metaText.className = 'reader-byline';
+  const parts = [selectedItem.domain];
+  if (selectedItem.sourceTitle) parts.push(selectedItem.sourceTitle);
+  parts.push(`${selectedItem.readingTimeMin} min read`);
+  metaText.textContent = parts.join(' · ');
 
   const topicSelect = document.createElement('select');
   topicSelect.className = 'topic-select';
+  topicSelect.dataset.topic = selectedItem.topic;
   topicSelect.setAttribute('aria-label', 'Change item topic');
   for (const topic of state.topics) {
     const opt = document.createElement('option');
     opt.value = topic;
-    opt.textContent = `#${topic}`;
+    opt.textContent = topic;
     opt.selected = topic === selectedItem.topic;
     topicSelect.appendChild(opt);
   }
@@ -74,19 +115,23 @@ export function renderReaderPane({ paneEl, contentEl, state, selectedItem, actio
   });
 
   metaRow.append(metaText, topicSelect);
-
-  contentEl.append(toolbar, title, metaRow);
+  article.append(title, metaRow);
 
   if (selectedItem.aiSummary) {
     const aiBox = document.createElement('blockquote');
     aiBox.className = 'reader-takeaway';
-    aiBox.textContent = selectedItem.aiSummary;
-    contentEl.appendChild(aiBox);
+    const label = document.createElement('span');
+    label.className = 'takeaway-label';
+    label.textContent = 'Summarized locally';
+    const text = document.createElement('p');
+    text.textContent = selectedItem.aiSummary;
+    aiBox.append(label, text);
+    article.appendChild(aiBox);
   }
 
-  const body = document.createElement('div');
-  body.className = 'reader-body';
-  body.textContent = selectedItem.content || selectedItem.excerpt || 'No extracted text available.';
+  article.appendChild(
+    renderBody(selectedItem.content || selectedItem.excerpt || 'No extracted text available.')
+  );
 
-  contentEl.appendChild(body);
+  contentEl.append(toolbar, article);
 }

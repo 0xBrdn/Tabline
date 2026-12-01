@@ -1,4 +1,5 @@
 import { serializeBackup, parseBackup } from '../store/persistence.js';
+import { icon } from './icons.js';
 
 function formatRelativeTime(isoString) {
   if (!isoString) return 'Never fetched';
@@ -31,7 +32,11 @@ export function renderFeedsModal({ modalEl, state, actions }) {
   header.className = 'modal-header';
 
   const heading = document.createElement('h2');
-  heading.textContent = `Subscriptions & Backup (${state.feeds.length} feeds)`;
+  heading.textContent = 'Feeds and backup';
+  const count = document.createElement('span');
+  count.className = 'modal-count';
+  count.textContent = `${state.feeds.length} ${state.feeds.length === 1 ? 'feed' : 'feeds'}`;
+  heading.appendChild(count);
 
   const headerActions = document.createElement('div');
   headerActions.className = 'modal-actions';
@@ -39,7 +44,7 @@ export function renderFeedsModal({ modalEl, state, actions }) {
   const refreshAllBtn = document.createElement('button');
   refreshAllBtn.type = 'button';
   refreshAllBtn.className = 'btn btn-primary';
-  refreshAllBtn.textContent = 'Refresh All';
+  refreshAllBtn.append(icon('refresh'), document.createTextNode('Refresh all'));
   refreshAllBtn.disabled = state.feeds.length === 0;
   refreshAllBtn.addEventListener('click', () => {
     refreshAllBtn.disabled = true;
@@ -50,9 +55,9 @@ export function renderFeedsModal({ modalEl, state, actions }) {
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
-  closeBtn.className = 'btn btn-ghost';
+  closeBtn.className = 'btn btn-icon';
   closeBtn.setAttribute('aria-label', 'Close feeds dialog');
-  closeBtn.textContent = '✕';
+  closeBtn.appendChild(icon('close'));
   closeBtn.addEventListener('click', actions.onClose);
 
   headerActions.append(refreshAllBtn, closeBtn);
@@ -64,7 +69,7 @@ export function renderFeedsModal({ modalEl, state, actions }) {
   if (state.feeds.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-state';
-    empty.textContent = 'No RSS or Atom feeds subscribed yet. Paste a feed URL in the top bar to subscribe.';
+    empty.textContent = 'No feeds yet. Paste an RSS or Atom URL in the top bar to subscribe.';
     body.appendChild(empty);
   } else {
     const list = document.createElement('ul');
@@ -87,6 +92,8 @@ export function renderFeedsModal({ modalEl, state, actions }) {
         ? `Error: ${feed.lastError}`
         : `Fetched ${formatRelativeTime(feed.lastFetchedAt)}`;
       meta.textContent = `${feed.url} · ${statusPart}`;
+      meta.title = meta.textContent;
+      meta.classList.toggle('is-error', Boolean(feed.lastError));
 
       info.append(title, meta);
 
@@ -96,17 +103,18 @@ export function renderFeedsModal({ modalEl, state, actions }) {
       const topicSelect = document.createElement('select');
       topicSelect.className = 'topic-select';
       topicSelect.setAttribute('aria-label', `Default topic for ${feed.title}`);
+      topicSelect.dataset.topic = feed.defaultTopic || '';
 
       const autoOpt = document.createElement('option');
       autoOpt.value = '';
-      autoOpt.textContent = 'Auto topic';
+      autoOpt.textContent = 'Automatic';
       autoOpt.selected = !feed.defaultTopic;
       topicSelect.appendChild(autoOpt);
 
       for (const topic of state.topics) {
         const opt = document.createElement('option');
         opt.value = topic;
-        opt.textContent = `#${topic}`;
+        opt.textContent = topic;
         opt.selected = feed.defaultTopic === topic;
         topicSelect.appendChild(opt);
       }
@@ -117,13 +125,13 @@ export function renderFeedsModal({ modalEl, state, actions }) {
 
       const refreshBtn = document.createElement('button');
       refreshBtn.type = 'button';
-      refreshBtn.className = 'btn btn-ghost';
+      refreshBtn.className = 'btn btn-quiet';
       refreshBtn.textContent = 'Refresh';
       refreshBtn.addEventListener('click', () => actions.onRefreshOne(feed.id));
 
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
-      removeBtn.className = 'btn btn-ghost';
+      removeBtn.className = 'btn btn-quiet btn-danger';
       removeBtn.textContent = 'Remove';
       removeBtn.addEventListener('click', () => actions.onRemoveFeed(feed.id));
 
@@ -140,14 +148,14 @@ export function renderFeedsModal({ modalEl, state, actions }) {
 
   const backupTitle = document.createElement('h3');
   backupTitle.className = 'digest-group-title';
-  backupTitle.textContent = 'Portable JSON Backup';
+  backupTitle.textContent = 'Backup';
 
   const backupActions = document.createElement('div');
   backupActions.className = 'modal-actions';
 
   const exportBtn = document.createElement('button');
   exportBtn.type = 'button';
-  exportBtn.className = 'btn btn-ghost';
+  exportBtn.className = 'btn btn-quiet';
   exportBtn.textContent = 'Export JSON';
   exportBtn.addEventListener('click', () => {
     const json = serializeBackup(state);
@@ -181,7 +189,7 @@ export function renderFeedsModal({ modalEl, state, actions }) {
 
   const importBtn = document.createElement('button');
   importBtn.type = 'button';
-  importBtn.className = 'btn btn-ghost';
+  importBtn.className = 'btn btn-quiet';
   importBtn.textContent = 'Import JSON';
   importBtn.addEventListener('click', () => importInput.click());
 

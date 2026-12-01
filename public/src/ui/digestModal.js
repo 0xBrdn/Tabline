@@ -1,4 +1,5 @@
 import { selectDigestGroups } from '../store/selectors.js';
+import { icon } from './icons.js';
 
 export function buildMarkdownDigest(groups) {
   const dateLabel = new Date().toISOString().slice(0, 10);
@@ -46,7 +47,11 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
   header.className = 'modal-header';
 
   const heading = document.createElement('h2');
-  heading.textContent = `Daily Digest (${totalUnread} unread)`;
+  heading.textContent = 'Daily digest';
+  const count = document.createElement('span');
+  count.className = 'modal-count';
+  count.textContent = `${totalUnread} unread`;
+  heading.appendChild(count);
 
   const headerActions = document.createElement('div');
   headerActions.className = 'modal-actions';
@@ -54,7 +59,7 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'btn btn-primary';
-  copyBtn.textContent = 'Copy Markdown Digest';
+  copyBtn.append(icon('copy'), document.createTextNode('Copy Markdown'));
   copyBtn.addEventListener('click', async () => {
     const markdown = buildMarkdownDigest(groups);
     try {
@@ -67,9 +72,9 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
-  closeBtn.className = 'btn btn-ghost';
+  closeBtn.className = 'btn btn-icon';
   closeBtn.setAttribute('aria-label', 'Close digest');
-  closeBtn.textContent = '✕';
+  closeBtn.appendChild(icon('close'));
   closeBtn.addEventListener('click', onClose);
 
   headerActions.append(copyBtn, closeBtn);
@@ -81,7 +86,7 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
   if (groups.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-state';
-    empty.textContent = 'Nothing unread in your Inbox right now.';
+    empty.textContent = 'Nothing unread in your inbox.';
     body.appendChild(empty);
   } else {
     for (const group of groups) {
@@ -90,7 +95,15 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
 
       const groupTitle = document.createElement('h3');
       groupTitle.className = 'digest-group-title';
-      groupTitle.textContent = `#${group.topic} (${group.items.length})`;
+      groupTitle.dataset.topic = group.topic;
+      const groupDot = document.createElement('span');
+      groupDot.className = 'topic-dot';
+      const groupName = document.createElement('span');
+      groupName.textContent = group.topic;
+      const groupCount = document.createElement('span');
+      groupCount.className = 'digest-group-count';
+      groupCount.textContent = String(group.items.length);
+      groupTitle.append(groupDot, groupName, groupCount);
       section.appendChild(groupTitle);
 
       const list = document.createElement('ul');
@@ -108,9 +121,9 @@ export function renderDigestModal({ modalEl, state, onClose, onCopySuccess, onCo
 
         const meta = document.createElement('span');
         meta.className = 'item-meta';
-        meta.textContent = ` · ${item.domain} · ${item.readingTimeMin} min`;
+        meta.textContent = `${item.domain} · ${item.readingTimeMin} min`;
 
-        li.append(link, meta);
+        li.append(meta, link);
 
         const summary = item.aiSummary || item.excerpt;
         if (summary) {
