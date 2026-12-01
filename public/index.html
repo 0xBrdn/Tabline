@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tabline — Link &amp; RSS Triage</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true">▤</span>
+        <h1 class="brand-title">Tabline</h1>
+      </div>
+
+      <form id="quick-add-form" class="quick-add" autocomplete="off">
+        <input
+          id="quick-add-input"
+          type="url"
+          placeholder="Paste article or RSS/Atom feed URL… ( / )"
+          aria-label="Article or RSS feed URL"
+          required
+        />
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+
+      <div class="topbar-actions">
+        <div class="ai-control" title="Optional local enrichment via Ollama llama3.2">
+          <span id="ai-status-dot" class="status-dot status-off" aria-hidden="true"></span>
+          <label class="toggle-label" for="ai-toggle">
+            <input id="ai-toggle" type="checkbox" />
+            <span>Local AI Assist</span>
+          </label>
+        </div>
+        <button id="btn-digest" type="button" class="btn btn-ghost">Daily Digest</button>
+        <button id="btn-feeds" type="button" class="btn btn-ghost">Feeds</button>
+      </div>
+    </header>
+
+    <nav class="filterbar" aria-label="Triage filters">
+      <div id="status-tabs" class="status-tabs" role="tablist">
+        <button type="button" class="tab-btn is-active" data-status="inbox" role="tab" aria-selected="true">
+          Inbox <span id="count-inbox" class="count-pill">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-status="saved" role="tab" aria-selected="false">
+          Saved <span id="count-saved" class="count-pill">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-status="archived" role="tab" aria-selected="false">
+          Archived <span id="count-archived" class="count-pill">0</span>
+        </button>
+      </div>
+
+      <div id="topic-pills" class="topic-pills" aria-label="Filter by topic"></div>
+    </nav>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+
+    <main class="workspace">
+      <section class="feed-pane" aria-label="Reading queue">
+        <ul id="item-list" class="item-list"></ul>
+        <div id="empty-state" class="empty-state" hidden></div>
+      </section>
+
+      <aside id="reader-pane" class="reader-pane" aria-label="Article preview" hidden>
+        <div id="reader-content" class="reader-content"></div>
+      </aside>
+    </main>
+
+    <footer class="shortcut-bar" aria-label="Keyboard shortcuts">
+      <span><kbd>j</kbd>/<kbd>k</kbd> move</span>
+      <span><kbd>Enter</kbd> read</span>
+      <span><kbd>s</kbd> save</span>
+      <span><kbd>e</kbd> archive</span>
+      <span><kbd>o</kbd> open</span>
+      <span><kbd>/</kbd> add url</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
